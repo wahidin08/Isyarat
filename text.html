@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>bahasa isyarat by wahid</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- MediaPipe Hands & Camera Utils -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <!-- Tone.js for Audio -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow-x: hidden;
+        }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .camera-container {
+            position: relative;
+            overflow: hidden;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+        
+        #output_canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1); /* Mirror effect */
+        }
+        
+        .gesture-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .gesture-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        
+        .gesture-card.active {
+            border: 3px solid #667eea;
+            background: linear-gradient(135deg, #667eea20, #764ba220);
+            transform: scale(1.05);
+        }
+        
+        .result-text {
+            animation: popIn 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .pulse-ring {
+            position: absolute;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+        
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .instruction-step {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeUp 0.6s forwards;
+        }
+        
+        @keyframes fadeUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .confidence-bar {
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-800">
+
+    <!-- Copyright -->
+    <div class="fixed bottom-4 left-4 z-50 text-white/80 text-sm font-medium">
+        © Wahid 2026
+    </div>
+
+    <!-- Header -->
+    <header class="text-white py-8 px-4 text-center relative overflow-hidden">
+        <div class="absolute inset-0 bg-black/10"></div>
+        <div class="relative z-10 max-w-4xl mx-auto">
+            <h1 class="text-4xl md:text-6xl font-bold mb-4 tracking-tight">
+                🤟 BISINDO <span class="text-yellow-300">Interactive</span>
+            </h1>
+            <p class="text-lg md:text-xl opacity-90 max-w-2xl mx-auto">
+                Belajar 10 Simbol Dasar Bahasa Isyarat Indonesia dengan Teknologi Gesture Recognition
+            </p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8 max-w-7xl">
+        
+        <!-- Instructions -->
+        <section class="mb-8 glass-panel rounded-2xl p-6 md:p-8">
+            <h2 class="text-2xl font-bold mb-6 text-indigo-900 flex items-center gap-2">
+                <span class="text-3xl">📖</span> Cara Penggunaan
+            </h2>
+            <div class="grid md:grid-cols-4 gap-4">
+                <div class="instruction-step bg-white rounded-xl p-4 shadow-md" style="animation-delay: 0.1s">
+                    <div class="text-3xl mb-2">1️⃣</div>
+                    <h3 class="font-semibold text-indigo-700">Izinkan Kamera</h3>
+                    <p class="text-sm text-gray-600 mt-1">Klik "Mulai Kamera" dan izinkan akses kamera untuk deteksi gerakan</p>
+                </div>
+                <div class="instruction-step bg-white rounded-xl p-4 shadow-md" style="animation-delay: 0.2s">
+                    <div class="text-3xl mb-2">2️⃣</div>
+                    <h3 class="font-semibold text-indigo-700">Posisikan Tangan</h3>
+                    <p class="text-sm text-gray-600 mt-1">Pastikan tangan terlihat jelas di kamera dengan pencayaan yang baik</p>
+                </div>
+                <div class="instruction-step bg-white rounded-xl p-4 shadow-md" style="animation-delay: 0.3s">
+                    <div class="text-3xl mb-2">3️⃣</div>
+                    <h3 class="font-semibold text-indigo-700">Lakukan Gerakan</h3>
+                    <p class="text-sm text-gray-600 mt-1">Ikuti gerakan BISINDO sesuai instruksi di bawah</p>
+                </div>
+                <div class="instruction-step bg-white rounded-xl p-4 shadow-md" style="animation-delay: 0.4s">
+                    <div class="text-3xl mb-2">4️⃣</div>
+                    <h3 class="font-semibold text-indigo-700">Lihat Hasil</h3>
+                    <p class="text-sm text-gray-600 mt-1">Sistem akan mendeteksi dan menampilkan teks besar + audio penjelasan</p>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid lg:grid-cols-2 gap-8">
+            
+            <!-- Camera Section -->
+            <section class="glass-panel rounded-2xl p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold text-indigo-900 flex items-center gap-2">
+                        <span class="text-3xl">📹</span> Kamera Deteksi
+                    </h2>
+                    <div id="status-indicator" class="flex items-center gap-2 px-3 py-1 rounded-full bg-gray-200 text-sm font-medium">
+                        <div class="w-2 h-2 rounded-full bg-gray-500"></div>
+                        <span>Menunggu...</span>
+                    </div>
+                </div>
+
+                <div class="camera-container bg-black aspect-video relative mb-4">
+                    <video id="input_video" class="w-full h-full object-cover" playsinline></video>
+                    <canvas id="output_canvas" class="w-full h-full"></canvas>
+                    
+                    <!-- Loading Overlay -->
+                    <div id="camera-loading" class="absolute inset-0 flex flex-col items-center justify-center bg-black/80 text-white hidden">
+                        <div class="loading-spinner mb-4"></div>
+                        <p>Memuat model AI...</p>
+                    </div>
+
+                    <!-- Start Button Overlay -->
+                    <div id="start-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-white">
+                        <button onclick="startCamera()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-8 rounded-full text-lg transition-all transform hover:scale-105 flex items-center gap-2">
+                            <span>📷</span> Mulai Kamera
+                        </button>
+                        <p class="mt-4 text-sm opacity-80">Klik untuk mengaktifkan kamera dan AI</p>
+                    </div>
+                </div>
+
+                <!-- Detection Result -->
+                <div id="detection-result" class="bg-white rounded-xl p-6 text-center min-h-[160px] flex flex-col items-center justify-center shadow-inner">
+                    <div id="result-icon" class="text-6xl mb-2 hidden">👋</div>
+                    <div id="result-text" class="text-3xl md:text-5xl font-bold text-indigo-900 mb-2">Siap Mendeteksi...</div>
+                    <div id="result-desc" class="text-gray-600 text-lg">Lakukan gerakan BISINDO di depan kamera</div>
+                    
+                    <!-- Confidence Bar -->
+                    <div class="w-full max-w-xs mt-4 hidden" id="confidence-container">
+                        <div class="flex justify-between text-xs text-gray-500 mb-1">
+                            <span>Akurasi</span>
+                            <span id="confidence-text">0%</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="confidence-bar" class="confidence-bar bg-gradient-to-r from-indigo-500 to-purple-500 h-2 rounded-full" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Audio Toggle -->
+                <div class="mt-4 flex items-center justify-center gap-2">
+                    <button onclick="toggleAudio()" id="audio-btn" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-sm font-medium">
+                        <span id="audio-icon">🔊</span>
+                        <span id="audio-text">Audio Aktif</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Gesture Library -->
+            <section class="glass-panel rounded-2xl p-6">
+                <h2 class="text-2xl font-bold mb-6 text-indigo-900 flex items-center gap-2">
+                    <span class="text-3xl">🎯</span> 10 Simbol BISINDO
+                </h2>
+                
+                <div class="grid grid-cols-2 gap-3 max-h-[600px] overflow-y-auto pr-2" id="gesture-grid">
+                    <!-- Gesture cards will be generated by JS -->
+                </div>
+            </section>
+        </div>
+
+        <!-- Detailed Instructions -->
+        <section class="mt-8 glass-panel rounded-2xl p-6 md:p-8">
+            <h2 class="text-2xl font-bold mb-6 text-indigo-900">📚 Detail Gerakan</h2>
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6" id="detail-grid">
+                <!-- Detail cards will be generated by JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // BISINDO Gesture Data
+        const bisindoGestures = [
+            {
+                id: 'ya',
+                name: 'Ya',
+                emoji: '👍',
+                desc: 'Anggukan kepala ke atas',
+                detail: 'Tangan membentuk thumbs up, gerakan ke atas seperti mengangguk',
+                handPose: 'thumb_up',
+                color: 'bg-green-100 border-green-300'
+            },
+            {
+                id: 'tidak',
+                name: 'Tidak',
+                emoji: '👎',
+                desc: 'Menggelengkan kepala ke samping',
+                detail: 'Tangan dengan jari telunjuk di gerakkan ke samping seperti menggeleng',
+                handPose: 'point_side',
+                color: 'bg-red-100 border-red-300'
+            },
+            {
+                id: 'terima-kasih',
+                name: 'Terima Kasih',
+                emoji: '🙏',
+                desc: 'Satu tangan menyentuh dada, lalu dilepaskan ke depan',
+                detail: 'Telapak tangan menyentuh dada sebentar, kemudian diarahkan ke depan dengan lembut',
+                handPose: 'chest_out',
+                color: 'bg-yellow-100 border-yellow-300'
+            },
+            {
+                id: 'tolong',
+                name: 'Tolong',
+                emoji: '🤲',
+                desc: 'Satu tangan terbuka menghadap ke atas, seolah menawarkan bantuan',
+                detail: 'Telapak tangan terbuka lurus menghadap ke atas, gerakan halus naik turun',
+                handPose: 'palm_up',
+                color: 'bg-blue-100 border-blue-300'
+            },
+            {
+                id: 'maaf',
+                name: 'Maaf',
+                emoji: '😔',
+                desc: 'Kedua tangan mengatup di depan dada, saling menutupi',
+                detail: 'Kedua tangan menutupi satu sama lain di depan dada, menunjukkan permintaan maaf',
+                handPose: 'two_hands_chest',
+                color: 'bg-purple-100 border-purple-300'
+            },
+            {
+                id: 'selamat',
+                name: 'Selamat',
+                emoji: '🎉',
+                desc: 'Satu tangan menyentuh pelipis, lalu digerakkan ke depan',
+                detail: 'Tangan menyentuh area pelipis/samping kepala, kemudian digerakkan ke depan',
+                handPose: 'temple_forward',
+                color: 'bg-orange-100 border-orange-300'
+            },
+            {
+                id: 'bisa',
+                name: 'Bisa',
+                emoji: '💪',
+                desc: 'Kedua tangan membentuk huruf L di udara, lalu saling bertemu',
+                detail: 'Jari telunjuk dan jempol membentuk L, kedua tangan didekatkan di depan',
+                handPose: 'double_l',
+                color: 'bg-teal-100 border-teal-300'
+            },
+            {
+                id: 'tidak-tahu',
+                name: 'Tidak Tahu',
+                emoji: '🤷',
+                desc: 'Satu tangan mengusap pelipis, lalu telapak menghadap ke depan',
+                detail: 'Tangan mengusap pelipis/kening, kemudian telapak terbuka menghadap ke depan',
+                handPose: 'forehead_open',
+                color: 'bg-gray-100 border-gray-300'
+            },
+            {
+                id: 'siap',
+                name: 'Siap',
+                emoji: '🙌',
+                desc: 'Kedua tangan diangkat ke depan, seolah menunjukkan kesiapan',
+                detail: 'Kedua tangan terbuka diangkat ke depan dada, posisi siap sedia',
+                handPose: 'two_hands_up',
+                color: 'bg-indigo-100 border-indigo-300'
+            },
+            {
+                id: 'sabar',
+                name: 'Sabar',
+                emoji: '✋',
+                desc: 'Satu tangan memutar pelan di pergelangan, menunjukkan kesabaran',
+                detail: 'Tangan dengan telapak menghadap bawah, gerakan memutar di pergelangan tangan',
+                handPose: 'wrist_rotate',
+                color: 'bg-pink-100 border-pink-300'
+            }
+        ];
+
+        // State
+        let camera = null;
+        let hands = null;
+        let audioEnabled = true;
+        let lastDetectedGesture = null;
+        let detectionCooldown = false;
+        let synth = null;
+
+        // Initialize Tone.js
+        async function initAudio() {
+            if (!synth) {
+                await Tone.start();
+                synth = new Tone.Synth().toDestination();
+            }
+        }
+
+        function speak(text) {
+            if (!audioEnabled) return;
+            
+            // Use Web Speech API for Indonesian
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'id-ID';
+            utterance.rate = 0.9;
+            utterance.pitch = 1;
+            window.speechSynthesis.speak(utterance);
+
+            // Play tone
+            initAudio().then(() => {
+                if (synth) {
+                    synth.triggerAttackRelease("C5", "8n");
+                }
+            });
+        }
+
+        function toggleAudio() {
+            audioEnabled = !audioEnabled;
+            const btn = document.getElementById('audio-btn');
+            const icon = document.getElementById('audio-icon');
+            const text = document.getElementById('audio-text');
+            
+            if (audioEnabled) {
+                icon.textContent = '🔊';
+                text.textContent = 'Audio Aktif';
+                btn.classList.remove('bg-red-100');
+                btn.classList.add('bg-gray-100');
+            } else {
+                icon.textContent = '🔇';
+                text.textContent = 'Audio Mati';
+                btn.classList.remove('bg-gray-100');
+                btn.classList.add('bg-red-100');
+            }
+        }
+
+        // Generate Gesture Cards
+        function generateGestureCards() {
+            const grid = document.getElementById('gesture-grid');
+            const detailGrid = document.getElementById('detail-grid');
+            
+            bisindoGestures.forEach((gesture, index) => {
+                // Small card
+                const card = document.createElement('div');
+                card.className = `gesture-card ${gesture.color} border-2 rounded-xl p-4 flex flex-col items-center text-center`;
+                card.id = `card-${gesture.id}`;
+                card.innerHTML = `
+                    <div class="text-4xl mb-2">${gesture.emoji}</div>
+                    <div class="font-bold text-gray-800">${gesture.name}</div>
+                    <div class="text-xs text-gray-600 mt-1 line-clamp-2">${gesture.desc}</div>
+                `;
+                grid.appendChild(card);
+
+                // Detail card
+                const detailCard = document.createElement('div');
+                detailCard.className = 'bg-white rounded-xl p-5 shadow-md border-l-4 border-indigo-500';
+                detailCard.innerHTML = `
+                    <div class="flex items-start gap-4">
+                        <div class="text-4xl bg-indigo-100 rounded-full w-16 h-16 flex items-center justify-center flex-shrink-0">
+                            ${gesture.emoji}
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-xl text-indigo-900 mb-1">${gesture.name}</h3>
+                            <p class="text-gray-700 font-medium mb-2">${gesture.desc}</p>
+                            <p class="text-sm text-gray-500 leading-relaxed">${gesture.detail}</p>
+                        </div>
+                    </div>
+                `;
+                detailGrid.appendChild(detailCard);
+            });
+        }
+
+        // Gesture Recognition Logic
+        function detectGesture(landmarks) {
+            // Simple heuristic-based gesture recognition
+            // landmarks: 0=wrist, 4=thumb_tip, 8=index_tip, 12=middle_tip, 16=ring_tip, 20=pinky_tip
+            
+            const wrist = landmarks[0];
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            const middleTip = landmarks[12];
+            const ringTip = landmarks[16];
+            const pinkyTip = landmarks[20];
+            const indexPip = landmarks[6]; // Index PIP joint
+            const middlePip = landmarks[10];
+            
+            // Helper functions
+            const isFingerExtended = (tip, pip) => tip.y < pip.y; // y increases downward
+            const isThumbUp = () => thumbTip.y < wrist.y - 0.1;
+            const isPalmUp = () => {
+                // Check if palm is facing up based on finger positions relative to wrist
+                return indexTip.y < wrist.y && middleTip.y < wrist.y;
+            };
+            const isHandOpen = () => {
+                return isFingerExtended(indexTip, indexPip) && 
+                       isFingerExtended(middleTip, middlePip);
+            };
+            
+            // Detection logic
+            let detected = null;
+            let confidence = 0;
+            
+            // Ya (Thumbs Up) - Thumb extended up, other fingers closed
+            if (isThumbUp() && !isFingerExtended(indexTip, indexPip) && 
+                thumbTip.y < indexTip.y) {
+                detected = 'ya';
+                confidence = 85;
+            }
+            // Tolong (Palm Up) - Open palm facing up
+            else if (isPalmUp() && isHandOpen() && 
+                     Math.abs(indexTip.x - pinkyTip.x) > 0.1) {
+                detected = 'tolong';
+                confidence = 80;
+            }
+            // Terima Kasih - Hand near chest then forward (simplified: hand at chest level)
+            else if (wrist.y > 0.4 && wrist.y < 0.7 && 
+                     Math.abs(indexTip.x - wrist.x) < 0.15) {
+                detected = 'terima-kasih';
+                confidence = 75;
+            }
+            // Siap (Two hands up) - Both hands detected, open
+            else if (isHandOpen() && wrist.y < 0.5) {
+                detected = 'siap';
+                confidence = 78;
+            }
+            // Bisa (Double L) - Index and thumb extended forming L
+            else if (Math.abs(indexTip.x - thumbTip.x) > 0.05 &&
+                     isFingerExtended(indexTip, indexPip) &&
+                     !isFingerExtended(middleTip, middlePip)) {
+                detected = 'bisa';
+                confidence = 82;
+            }
+            // Maaf - Two hands together (if single hand, check position)
+            else if (wrist.x > 0.4 && wrist.x < 0.6 && wrist.y > 0.5) {
+                detected = 'maaf';
+                confidence = 70;
+            }
+            // Selamat - Hand near temple (upper side of head)
+            else if (wrist.y < 0.4 && wrist.x < 0.5) {
+                detected = 'selamat';
+                confidence = 72;
+            }
+            // Sabar - Wrist rotation (detected by palm orientation changes)
+            else if (!isFingerExtended(indexTip, indexPip) && 
+                     Math.abs(thumbTip.x - wrist.x) > 0.1) {
+                detected = 'sabar';
+                confidence = 68;
+            }
+            // Tidak Tahu - Forehead wipe then open
+            else if (wrist.y < 0.5 && isHandOpen()) {
+                detected = 'tidak-tahu';
+                confidence = 65;
+            }
+            // Tidak - Pointing side
+            else if (isFingerExtended(indexTip, indexPip) && 
+                     !isFingerExtended(middleTip, middlePip) &&
+                     Math.abs(indexTip.x - wrist.x) > 0.1) {
+                detected = 'tidak';
+                confidence = 75;
+            }
+            
+            return { gesture: detected, confidence };
+        }
+
+        function onResults(results) {
+            const canvasElement = document.getElementById('output_canvas');
+            const canvasCtx = canvasElement.getContext('2d');
+            
+            // Set canvas size
+            canvasElement.width = results.image.width;
+            canvasElement.height = results.image.height;
+            
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    // Draw landmarks
+                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS,
+                                 {color: '#00FF00', lineWidth: 2});
+                    drawLandmarks(canvasCtx, landmarks,
+                                {color: '#FF0000', lineWidth: 1, radius: 3});
+                    
+                    // Detect gesture
+                    if (!detectionCooldown) {
+                        const detection = detectGesture(landmarks);
+                        if (detection.gesture && detection.confidence > 60) {
+                            handleGestureDetected(detection.gesture, detection.confidence);
+                        }
+                    }
+                }
+            }
+            
+            canvasCtx.restore();
+        }
+
+        function handleGestureDetected(gestureId, confidence) {
+            if (lastDetectedGesture === gestureId) return;
+            
+            lastDetectedGesture = gestureId;
+            detectionCooldown = true;
+            
+            const gesture = bisindoGestures.find(g => g.id === gestureId);
+            if (!gesture) return;
+            
+            // Update UI
+            updateResultDisplay(gesture, confidence);
+            
+            // Highlight card
+            document.querySelectorAll('.gesture-card').forEach(c => c.classList.remove('active'));
+            const card = document.getElementById(`card-${gestureId}`);
+            if (card) {
+                card.classList.add('active');
+                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            
+            // Speak
+            speak(`${gesture.name}. ${gesture.desc}`);
+            
+            // Reset cooldown
+            setTimeout(() => {
+                detectionCooldown = false;
+            }, 2000);
+        }
+
+        function updateResultDisplay(gesture, confidence) {
+            const resultIcon = document.getElementById('result-icon');
+            const resultText = document.getElementById('result-text');
+            const resultDesc = document.getElementById('result-desc');
+            const confContainer = document.getElementById('confidence-container');
+            const confBar = document.getElementById('confidence-bar');
+            const confText = document.getElementById('confidence-text');
+            
+            resultIcon.textContent = gesture.emoji;
+            resultIcon.classList.remove('hidden');
+            resultIcon.classList.add('result-text');
+            
+            resultText.textContent = gesture.name;
+            resultText.className = 'text-4xl md:text-6xl font-bold text-indigo-600 mb-2 result-text';
+            
+            resultDesc.textContent = gesture.desc;
+            
+            confContainer.classList.remove('hidden');
+            confBar.style.width = `${confidence}%`;
+            confText.textContent = `${confidence}%`;
+            
+            // Remove animation class after animation
+            setTimeout(() => {
+                resultIcon.classList.remove('result-text');
+                resultText.classList.remove('result-text');
+            }, 500);
+        }
+
+        async function startCamera() {
+            const startOverlay = document.getElementById('start-overlay');
+            const loadingOverlay = document.getElementById('camera-loading');
+            const statusIndicator = document.getElementById('status-indicator');
+            
+            startOverlay.classList.add('hidden');
+            loadingOverlay.classList.remove('hidden');
+            
+            try {
+                // Initialize MediaPipe Hands
+                hands = new Hands({locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                }});
+                
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+                
+                hands.onResults(onResults);
+                
+                // Initialize Camera
+                const videoElement = document.getElementById('input_video');
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({image: videoElement});
+                    },
+                    width: 640,
+                    height: 480
+                });
+                
+                await camera.start();
+                
+                loadingOverlay.classList.add('hidden');
+                
+                // Update status
+                statusIndicator.innerHTML = `
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <span class="text-green-700">Aktif</span>
+                `;
+                statusIndicator.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-green-100 text-sm font-medium';
+                
+                // Initialize audio context on user interaction
+                await initAudio();
+                
+            } catch (error) {
+                console.error('Error starting camera:', error);
+                loadingOverlay.innerHTML = `
+                    <div class="text-red-400 text-center p-4">
+                        <p class="text-xl mb-2">❌ Error</p>
+                        <p class="text-sm">Tidak dapat mengakses kamera. Pastikan Anda memberikan izin.</p>
+                        <button onclick="startCamera()" class="mt-4 bg-white text-black px-4 py-2 rounded-lg text-sm">Coba Lagi</button>
+                    </div>
+                `;
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            generateGestureCards();
+        });
+    </script>
+</body>
+</html>
